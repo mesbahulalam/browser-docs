@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - WYSIWYG Editor</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Quill.js WYSIWYG Editor Assets -->
+    <link href="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.snow.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/quill@2.0.2/dist/quill.js"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        /* Ensure Quill takes full height */
+        #editor-container .ql-container {
+            flex-grow: 1;
+            border-bottom-left-radius: 0.5rem;
+            border-bottom-right-radius: 0.5rem;
+        }
+        #editor-container .ql-toolbar {
+             border-top-left-radius: 0.5rem;
+             border-top-right-radius: 0.5rem;
+        }
+        #navbar-title-wrapper.is-editable:hover #edit-title-icon {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="bg-gray-50 dark:bg-gray-800">
+    <div class="flex h-screen bg-gray-50 dark:bg-gray-800">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="w-64 bg-gray-200 dark:bg-gray-900 text-gray-900 dark:text-gray-200 fixed inset-y-0 left-0 transform -translate-x-full lg:relative lg:translate-x-0 transition-transform duration-300 ease-in-out z-30 flex flex-col">
+            <h2 class="text-xl font-bold text-center sticky top-0 bg-white dark:bg-gray-900 py-4 z-10 border-b border-gray-300 dark:border-gray-700">Dashboard</h2>
+            
+            <div class="relative flex-grow overflow-x-hidden">
+                <!-- Main Sidebar Navigation -->
+                <div id="main-nav" class="absolute inset-0 flex flex-col p-4 overflow-y-auto transition-transform duration-300 ease-in-out">
+                    <button id="create-new-btn" class="flex items-center justify-center py-2.5 px-4 rounded transition duration-200 bg-blue-600 text-white hover:bg-blue-700 mb-4">
+                        <i data-feather="plus" class="w-5 h-5 mr-2"></i>
+                        <span>Create New</span>
+                    </button>
+                    <div class="border-t border-gray-300 dark:border-gray-700 my-2"></div>
+                    <h4 class="px-4 text-sm font-semibold text-gray-500 dark:text-gray-400 mb-2">Recent</h4>
+                    <ul id="recent-documents-list" class="space-y-1">
+                        <!-- JS will populate this -->
+                    </ul>
+                    <div class="border-t border-gray-300 dark:border-gray-700 my-2"></div>
+                    <a href="#" id="show-all-documents-link" data-title="Documents" class="nav-link flex items-center py-2.5 px-4 rounded transition duration-200 hover:bg-gray-300 dark:hover:bg-gray-700 mt-auto">
+                        <i data-feather="folder" class="w-5 h-5 mr-3"></i>
+                        <span>All Documents</span>
+                    </a>
+                </div>
+
+                <!-- History Panel -->
+                <div id="history-panel" class="absolute inset-0 flex flex-col p-4 overflow-y-auto transition-transform duration-300 ease-in-out translate-x-full">
+                    <button id="go-back-link" class="flex items-center py-2.5 px-4 rounded transition duration-200 hover:bg-gray-300 dark:hover:bg-gray-700 mb-4">
+                        <i data-feather="arrow-left" class="w-5 h-5 mr-3"></i>
+                        <span>Go Back</span>
+                    </button>
+                    <h3 id="history-title" class="text-lg font-semibold px-4 mb-2">History</h3>
+                    <ul id="history-list" class="space-y-2">
+                        <!-- History items will be injected here by JS -->
+                    </ul>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <div class="flex-1 flex flex-col overflow-hidden relative">
+            <!-- Navbar -->
+            <header class="bg-white dark:bg-gray-900 z-10 border-b border-gray-300 dark:border-gray-700">
+                <div class="container mx-auto px-6 py-4 flex items-center justify-between">
+                    <button id="menu-toggle" class="text-gray-800 dark:text-gray-200 lg:hidden">
+                        <i data-feather="menu" class="w-6 h-6"></i>
+                    </button>
+                    <div id="navbar-title-wrapper" class="text-xl font-bold text-gray-800 dark:text-gray-200 flex-grow flex justify-start items-center min-w-0">
+                        <h1 id="navbar-title" class="truncate">Welcome</h1>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Main Content: Editor or Blank Slate -->
+            <main class="flex-1 overflow-y-auto bg-gray-100 dark:bg-gray-800 p-4 flex flex-col">
+                <!-- WYSIWYG Editor View -->
+                <div id="editor-container" class="hidden h-full w-full flex-grow flex-col bg-white dark:bg-gray-900 rounded-lg shadow">
+                    <div id="wysiwyg-editor" class="flex-grow"></div>
+                </div>
+
+                <!-- Welcome/Blank View -->
+                <div id="blank-container" class="hidden flex items-center justify-center h-full">
+                    <div class="text-center text-gray-500">
+                        <i data-feather="file-text" class="w-16 h-16 mx-auto mb-4"></i>
+                        <h2 class="text-xl">Select a document or create a new one.</h2>
+                    </div>
+                </div>
+            </main>
+        </div>
+
+        <!-- Sidebar Overlay for Mobile -->
+        <div id="sidebar-overlay" class="fixed inset-0 bg-black opacity-50 z-20 hidden lg:hidden"></div>
+    </div>
+    
+    <script src="https://unpkg.com/feather-icons"></script>
+    
+    <!-- App Logic -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- UI Elements ---
+            const menuToggle = document.getElementById('menu-toggle');
+            const sidebar = document.getElementById('sidebar');
+            const sidebarOverlay = document.getElementById('sidebar-overlay');
+            const mainNav = document.getElementById('main-nav');
+            const historyPanel = document.getElementById('history-panel');
+            const goBackLink = document.getElementById('go-back-link');
+            const historyList = document.getElementById('history-list');
+            const historyTitle = document.getElementById('history-title');
+            const navbarTitleWrapper = document.getElementById('navbar-title-wrapper');
+            const navbarTitle = document.getElementById('navbar-title');
+            const showAllDocumentsLink = document.getElementById('show-all-documents-link');
+            const createNewBtn = document.getElementById('create-new-btn');
+            const recentDocumentsList = document.getElementById('recent-documents-list');
+
+            const editorContainer = document.getElementById('editor-container');
+            const blankContainer = document.getElementById('blank-container');
+
+            // --- App State ---
+            let quill;
+            let currentDocId = null;
+
+            // --- Helper Functions ---
+            const generateTimestampName = () => {
+                const now = new Date();
+                const pad = (num) => num.toString().padStart(2, '0');
+                const date = `${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear().toString().slice(-2)}`;
+                const time = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+                return `${date} ${time}`;
+            };
+
+            // --- Quill Editor Setup ---
+            const initializeQuill = () => {
+                if (quill) return;
+                quill = new Quill('#wysiwyg-editor', {
+                    theme: 'snow',
+                    modules: { toolbar: [[{ 'header': [1, 2, 3, false] }, { 'font': [] }], ['bold', 'italic', 'underline', 'strike'], [{ 'list': 'ordered' }, { 'list': 'bullet' }], [{ 'color': [] }, { 'background': [] }], ['link', 'image', 'code-block'], ['clean']] }
+                });
+
+                let debounceTimer;
+                quill.on('text-change', () => {
+                    clearTimeout(debounceTimer);
+                    debounceTimer = setTimeout(() => historyManager.saveCurrentDoc(), 1000); 
+                });
+            };
+
+            // --- History & Data Management (localStorage) ---
+            const historyManager = {
+                _db: [],
+                load() { this._db = JSON.parse(localStorage.getItem('wysiwyg_documents')) || []; },
+                save() { localStorage.setItem('wysiwyg_documents', JSON.stringify(this._db)); },
+                getHistory() { return this._db; },
+                getRecentDocuments() { return this._db.slice(0, 8); },
+                getEntry(id) { return this._db.find(doc => doc.id === id); },
+                addEntry(name, content = '') { const newEntry = { id: Date.now(), name, content }; this._db.unshift(newEntry); this.save(); return newEntry; },
+                updateEntry(id, content) { const entry = this.getEntry(id); if (entry) { entry.content = content; this.save(); } },
+                renameEntry(id, newName) { const entry = this.getEntry(id); if (entry && newName) { entry.name = newName; this.save(); } },
+                deleteEntry(id) { this._db = this._db.filter(doc => doc.id !== id); this.save(); },
+                renderHistory(title) {
+                    historyTitle.textContent = `${title}`;
+                    historyList.innerHTML = '';
+                    const history = this.getHistory();
+                    if (history.length === 0) {
+                        historyList.innerHTML = `<li class="px-4 py-2 text-sm text-gray-500">No documents saved.</li>`;
+                        return;
+                    }
+                    history.forEach(item => {
+                        const li = document.createElement('li');
+                        li.className = 'group flex items-center justify-between py-2 px-4 rounded transition duration-200 hover:bg-gray-300 dark:hover:bg-gray-700 text-sm';
+                        li.dataset.id = item.id;
+                        li.innerHTML = `
+                            <div class="truncate flex-grow min-w-0" data-role="title-container"><span class="truncate cursor-pointer" data-action="load">${item.name}</span></div>
+                            <div class="flex items-center ml-2">
+                                <div data-role="default-actions" class="flex items-center">
+                                    <button data-action="rename" class="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-gray-400 dark:hover:bg-gray-600"><i data-feather="edit-2" class="w-4 h-4"></i></button>
+                                    <button data-action="delete" class="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-gray-400 dark:hover:bg-gray-600"><i data-feather="trash-2" class="w-4 h-4"></i></button>
+                                </div>
+                                <div data-role="edit-actions" class="hidden flex items-center">
+                                    <button data-action="save-rename" class="p-1 rounded text-green-500 hover:bg-green-100 dark:hover:bg-gray-600"><i data-feather="check" class="w-4 h-4"></i></button>
+                                    <button data-action="cancel-rename" class="p-1 rounded text-red-500 hover:bg-red-100 dark:hover:bg-gray-600"><i data-feather="x" class="w-4 h-4"></i></button>
+                                </div>
+                            </div>`;
+                        historyList.appendChild(li);
+                    });
+                    feather.replace();
+                },
+                startHistoryItemEdit(li) {
+                    li.classList.add('is-editing');
+                    const titleContainer = li.querySelector('[data-role="title-container"]');
+                    const defaultActions = li.querySelector('[data-role="default-actions"]');
+                    const editActions = li.querySelector('[data-role="edit-actions"]');
+                    const currentName = titleContainer.querySelector('span').textContent;
+                    const input = document.createElement('input');
+                    input.type = 'text';
+                    input.value = currentName;
+                    input.className = 'bg-white dark:bg-gray-800 border border-gray-400 dark:border-gray-600 rounded px-2 py-1 text-sm w-full focus:outline-none focus:ring-1 focus:ring-blue-500';
+                    input.dataset.originalName = currentName;
+                    titleContainer.innerHTML = '';
+                    titleContainer.appendChild(input);
+                    input.focus();
+                    input.select();
+                    defaultActions.classList.add('hidden');
+                    editActions.classList.remove('hidden');
+                    feather.replace();
+                    input.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter') this.endHistoryItemEdit(li, true);
+                        else if (e.key === 'Escape') this.endHistoryItemEdit(li, false);
+                    });
+                },
+                endHistoryItemEdit(li, shouldSave) {
+                    if (!li.classList.contains('is-editing')) return;
+                    const id = Number(li.dataset.id);
+                    const titleContainer = li.querySelector('[data-role="title-container"]');
+                    const defaultActions = li.querySelector('[data-role="default-actions"]');
+                    const editActions = li.querySelector('[data-role="edit-actions"]');
+                    const input = titleContainer.querySelector('input');
+                    let finalName = input.dataset.originalName;
+                    if (shouldSave) {
+                        const newName = input.value.trim();
+                        if (newName) {
+                            this.renameEntry(id, newName);
+                            finalName = newName;
+                            if (currentDocId === id) navbarTitle.textContent = newName;
+                        }
+                    }
+                    titleContainer.innerHTML = `<span class="truncate cursor-pointer" data-action="load">${finalName}</span>`;
+                    defaultActions.classList.remove('hidden');
+                    editActions.classList.add('hidden');
+                    li.classList.remove('is-editing');
+                    renderRecentDocuments();
+                },
+                handleHistoryClick(e) {
+                    const target = e.target.closest('[data-action]'), li = target ? target.closest('li') : null;
+                    if (!li) return;
+                    const currentlyEditing = historyList.querySelector('li.is-editing');
+                    if (currentlyEditing && currentlyEditing !== li) this.endHistoryItemEdit(currentlyEditing, false);
+                    const id = Number(li.dataset.id), action = target.dataset.action;
+                    switch (action) {
+                        case 'load': this.endHistoryItemEdit(li, false); const doc = this.getEntry(id); if (doc) openDocument(doc); break;
+                        case 'rename': this.startHistoryItemEdit(li); break;
+                        case 'delete': if (confirm('Are you sure you want to delete this document?')) { this.deleteEntry(id); this.renderHistory("All Documents"); renderRecentDocuments(); if(currentDocId === id) showView('blank'); } break;
+                        case 'save-rename': this.endHistoryItemEdit(li, true); break;
+                        case 'cancel-rename': this.endHistoryItemEdit(li, false); break;
+                    }
+                },
+                saveCurrentDoc() {
+                    if (currentDocId && quill) {
+                        this.updateEntry(currentDocId, quill.root.innerHTML);
+                    }
+                }
+            };
+            
+            const renderRecentDocuments = () => {
+                recentDocumentsList.innerHTML = '';
+                const recentDocs = historyManager.getRecentDocuments();
+                if (recentDocs.length === 0) {
+                    recentDocumentsList.innerHTML = `<li class="px-4 py-2 text-xs text-gray-500">No recent documents.</li>`;
+                    return;
+                }
+                recentDocs.forEach(doc => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `
+                        <a href="#" class="flex items-center py-2 px-4 rounded transition duration-200 hover:bg-gray-300 dark:hover:bg-gray-700 text-sm truncate" data-doc-id="${doc.id}">
+                            <i data-feather="file-text" class="w-4 h-4 mr-3 flex-shrink-0"></i>
+                            <span class="truncate">${doc.name}</span>
+                        </a>`;
+                    recentDocumentsList.appendChild(li);
+                });
+                feather.replace();
+            };
+
+            historyManager.load();
+            historyList.addEventListener('click', (e) => historyManager.handleHistoryClick(e));
+            recentDocumentsList.addEventListener('click', (e) => {
+                const link = e.target.closest('a[data-doc-id]');
+                if (link) {
+                    e.preventDefault();
+                    const docId = Number(link.dataset.docId);
+                    const doc = historyManager.getEntry(docId);
+                    if (doc) openDocument(doc);
+                }
+            });
+
+            // --- View Management ---
+            const showView = (view) => {
+                editorContainer.classList.add('hidden');
+                blankContainer.classList.add('hidden');
+                if (view === 'editor') {
+                    editorContainer.classList.remove('hidden');
+                    initializeQuill();
+                } else {
+                    blankContainer.classList.remove('hidden');
+                    navbarTitle.textContent = 'Welcome';
+                    currentDocId = null;
+                }
+            };
+
+            const openDocument = (doc) => {
+                currentDocId = doc.id;
+                navbarTitle.textContent = doc.name;
+                showView('editor');
+                quill.root.innerHTML = doc.content;
+            };
+
+            // --- Sidebar and Dropdown Logic ---
+            const toggleSidebar = () => sidebar.classList.toggle('-translate-x-full') & sidebarOverlay.classList.toggle('hidden');
+            menuToggle.addEventListener('click', (e) => { e.stopPropagation(); toggleSidebar(); });
+            sidebarOverlay.addEventListener('click', toggleSidebar);
+            
+            // --- Navigation Logic ---
+            showAllDocumentsLink.addEventListener('click', (e) => {
+                e.preventDefault();
+                const title = showAllDocumentsLink.dataset.title;
+                const currentlyEditing = historyList.querySelector('li.is-editing');
+                if (currentlyEditing) historyManager.endHistoryItemEdit(currentlyEditing, false);
+                
+                historyManager.renderHistory("All Documents");
+                mainNav.classList.add('-translate-x-full');
+                historyPanel.classList.remove('translate-x-full');
+            });
+
+            goBackLink.addEventListener('click', (e) => {
+                e.preventDefault();
+                const currentlyEditing = historyList.querySelector('li.is-editing');
+                if (currentlyEditing) historyManager.endHistoryItemEdit(currentlyEditing, false);
+                historyPanel.classList.add('translate-x-full');
+                mainNav.classList.remove('-translate-x-full');
+            });
+
+            // --- Create New Button Logic ---
+            createNewBtn.addEventListener('click', () => {
+                const docName = generateTimestampName();
+                const newDoc = historyManager.addEntry(docName);
+                openDocument(newDoc);
+                renderRecentDocuments();
+            });
+
+            feather.replace();
+
+            // Set initial state
+            showView('blank');
+            renderRecentDocuments();
+        });
+    </script>
+</body>
+</html>
+
